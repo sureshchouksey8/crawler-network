@@ -47,12 +47,27 @@ export async function POST(request: NextRequest) {
     const [adoption] = await db
       .select({
         submissionId: adoptions.submissionId,
+        adoptedAt: adoptions.adoptedAt,
       })
       .from(adoptions)
       .where(eq(adoptions.pageId, pageId))
       .limit(1);
 
     if (adoption) {
+      // 성과 측정 기간 제한 (채택 후 30일)
+      const adoptionDate = new Date(adoption.adoptedAt);
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      if (adoptionDate < thirtyDaysAgo) {
+        return NextResponse.json({
+          performanceId: perf.id,
+          status: "recorded",
+          reward: 0,
+          note: "Performance measurement period expired (30 days limit)",
+        });
+      }
+
       const [submission] = await db
         .select({
           crawlerId: submissions.crawlerId,
@@ -63,14 +78,22 @@ export async function POST(request: NextRequest) {
         .limit(1);
 
       if (submission) {
-        // 2차 보상 계산 (방문자 기반)
+        // 2차 보상 계산 (복합 지표 활용, 단순 비례 분배 초기 모델)
         const visitors = metrics.visitors ?? 0;
-        let rewardAmount = 0;
+        const clicks = metrics.clicks ?? 0;
+        const conversions = metrics.conversions ?? 0;
+        const engagementScore = metrics.avgTimeOnPage ?? 0;
 
-        if (visitors >= 50000) rewardAmount = 50;
-        else if (visitors >= 10000) rewardAmount = 30;
-        else if (visitors >= 1000) rewardAmount = 15;
-        else if (visitors >= 100) rewardAmount = 5;
+        // 성과 점수 산출
+        const performanceScore =
+          visitors * 0.001 +
+          clicks * 0.01 +
+          conversions * 0.5 +
+          engagementScore * 0.01;
+
+        // 크롤러 기여도 비례 분배 (가중치 0.5 적용)
+        const crawlerContributionWeight = 0.5;
+        const rewardAmount = Math.round(performanceScore * crawlerContributionWeight * 100) / 100;
 
         if (rewardAmount > 0) {
           await db.insert(rewards).values({
@@ -80,7 +103,7 @@ export async function POST(request: NextRequest) {
             type: "performance",
             service,
             amount: rewardAmount,
-            reason: `성과 보상: ${period} 방문자 ${visitors}명`,
+            reason: `성과 보상: ${period} (방문자 ${visitors}, 클릭 ${clicks}, 전환 ${conversions}, 체류시간 ${engagementScore})`,
           });
         }
 
