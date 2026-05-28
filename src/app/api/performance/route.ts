@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { performance, adoptions, rewards, submissions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { authenticate } from "@/lib/auth";
+import { updateCrawlerStats } from "@/lib/stats";
 
 // POST /api/performance — 서비스가 성과 데이터 전달
 export async function POST(request: NextRequest) {
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
         .select({
           crawlerId: submissions.crawlerId,
           crawlerVersion: submissions.crawlerVersion,
+          sourceSite: submissions.sourceSite,
         })
         .from(submissions)
         .where(eq(submissions.id, adoption.submissionId))
@@ -82,6 +84,13 @@ export async function POST(request: NextRequest) {
             amount: rewardAmount,
             reason: `성과 보상: ${period} 방문자 ${visitors}명`,
           });
+
+          // 통계 업데이트
+          await updateCrawlerStats(
+            submission.crawlerId,
+            submission.crawlerVersion,
+            submission.sourceSite
+          );
         }
 
         return NextResponse.json({

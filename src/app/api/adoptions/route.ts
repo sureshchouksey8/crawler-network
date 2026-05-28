@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { adoptions, submissions, rewards, crawlers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { authenticate } from "@/lib/auth";
+import { updateCrawlerStats } from "@/lib/stats";
 
 // POST /api/adoptions — 서비스가 채택/기각 알림
 export async function POST(request: NextRequest) {
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
         id: submissions.id,
         crawlerId: submissions.crawlerId,
         crawlerVersion: submissions.crawlerVersion,
+        sourceSite: submissions.sourceSite,
         discoveredAt: submissions.discoveredAt,
         publishedAt: submissions.publishedAt,
         content: submissions.content,
@@ -105,6 +107,13 @@ export async function POST(request: NextRequest) {
         reason: `채택 (속도+콘텐츠 가산 포함)`,
       });
 
+      // 통계 업데이트
+      await updateCrawlerStats(
+        submission.crawlerId,
+        submission.crawlerVersion,
+        submission.sourceSite
+      );
+
       return NextResponse.json({
         adoptionId: adoption.id,
         status: "adopted",
@@ -112,6 +121,13 @@ export async function POST(request: NextRequest) {
       });
     } else {
       // 기각
+      // 통계 업데이트
+      await updateCrawlerStats(
+        submission.crawlerId,
+        submission.crawlerVersion,
+        submission.sourceSite
+      );
+
       return NextResponse.json({
         status: "rejected",
         reason: reason ?? "unknown",

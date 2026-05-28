@@ -57,6 +57,43 @@ async function submitResult(result: CrawlResult): Promise<{
   }
 }
 
+let cachedCrawlerId: string | null = null;
+
+async function getCrawlerId(): Promise<string | null> {
+  if (cachedCrawlerId) return cachedCrawlerId;
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/crawlers`, {
+      headers: { "x-api-key": CRAWLER_API_KEY },
+    });
+    if (response.ok) {
+      const data = await response.json();
+      cachedCrawlerId = data.id;
+      return cachedCrawlerId;
+    }
+  } catch (error) {
+    console.error("Failed to fetch crawler profile:", error);
+  }
+  return null;
+}
+
+async function fetchCrawlerStats(crawlerId: string): Promise<any[]> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/crawlers/${crawlerId}/stats?version=${CRAWLER_VERSION}`,
+      {
+        headers: { "x-api-key": CRAWLER_API_KEY },
+      }
+    );
+    if (response.ok) {
+      const data = await response.json();
+      return data.stats ?? [];
+    }
+  } catch (error) {
+    console.error("Failed to fetch crawler stats:", error);
+  }
+  return [];
+}
+
 /**
  * 보상 내역 조회 (학습용)
  */
@@ -108,8 +145,16 @@ async function runCrawlCycle(): Promise<void> {
     return;
   }
 
+  // 크롤러 프로필 및 통계 조회 (자가 학습용)
+  const crawlerId = await getCrawlerId();
+  let stats: any[] = [];
+  if (crawlerId) {
+    stats = await fetchCrawlerStats(crawlerId);
+    await fetchRewards(crawlerId);
+  }
+
   // 크롤링할 소스 확인
-  const dueSources = await getDueSources();
+  const dueSources = await getDueSources(stats);
   if (dueSources.length === 0) {
     console.log("⏳ 크롤링 대기 중 — 아직 간격이 안 됨");
     return;

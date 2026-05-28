@@ -4,6 +4,7 @@ import { submissions, crawlers } from "@/db/schema";
 import { eq, desc, and, gte } from "drizzle-orm";
 import { authenticate } from "@/lib/auth";
 import { isUrlSeen, markUrlSeen } from "@/lib/bloom";
+import { updateCrawlerStats } from "@/lib/stats";
 
 // POST /api/submissions — 크롤러가 정보 제출
 export async function POST(request: NextRequest) {
@@ -72,6 +73,9 @@ export async function POST(request: NextRequest) {
 
     // Bloom Filter에 등록
     await markUrlSeen(sourceUrl);
+
+    // 통계 업데이트
+    await updateCrawlerStats(auth.id!, crawlerVersion, sourceSite);
 
     // TODO: webhook으로 활성 서비스에 알림 (Phase 2)
 
