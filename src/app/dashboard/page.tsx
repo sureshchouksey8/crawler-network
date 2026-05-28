@@ -86,8 +86,15 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 p-8">
-      <h1 className="text-3xl font-bold mb-2">🕷️ Crawler Network Dashboard</h1>
-      <p className="text-gray-400 mb-8">실시간 크롤러 네트워크 모니터링</p>
+      <div className="flex justify-between items-center mb-8">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">🕷️ Crawler Network Dashboard</h1>
+          <p className="text-gray-400">실시간 크롤러 네트워크 모니터링</p>
+        </div>
+        <a href="/dashboard/ranking" className="bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded text-sm font-medium transition-colors">
+          🏆 랭킹 시스템
+        </a>
+      </div>
 
       {!data && (
         <div className="max-w-md">
