@@ -133,6 +133,13 @@ export const rewards = pgTable(
     service: text("service").notNull(),
     amount: real("amount").notNull(),
     reason: text("reason"),
+    detail: jsonb("detail").$type<{
+      base: number;
+      speedBonus: number;
+      richContentBonus: number;
+      speedDiffMinutes?: number;
+      contentLength?: number;
+    }>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

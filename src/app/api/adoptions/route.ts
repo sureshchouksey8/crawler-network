@@ -76,23 +76,33 @@ export async function POST(request: NextRequest) {
         .returning({ id: adoptions.id });
 
       // 1차 보상 계산
-      let rewardAmount = 10; // 기본 채택 보상
+      const baseReward = process.env.BASE_REWARD ? parseInt(process.env.BASE_REWARD) : 100;
+      let speedBonus = 0;
+      let speedDiffMinutes: number | undefined = undefined;
 
       // 속도 가산: publishedAt → discoveredAt 차이
       if (submission.publishedAt && submission.discoveredAt) {
-        const diffMinutes =
+        speedDiffMinutes =
           (submission.discoveredAt.getTime() - submission.publishedAt.getTime()) /
           (1000 * 60);
-        if (diffMinutes <= 30) rewardAmount += 10; // 30분 이내 발견
-        else if (diffMinutes <= 60) rewardAmount += 5; // 1시간 이내
-        else if (diffMinutes <= 180) rewardAmount += 2; // 3시간 이내
+        if (speedDiffMinutes >= 0) {
+          if (speedDiffMinutes <= 10) speedBonus = 50; // 10분 이내 발견
+          else if (speedDiffMinutes <= 30) speedBonus = 30; // 30분 이내 발견
+          else if (speedDiffMinutes <= 60) speedBonus = 20; // 1시간 이내
+          else if (speedDiffMinutes <= 180) speedBonus = 10; // 3시간 이내
+          else if (speedDiffMinutes <= 1440) speedBonus = 5; // 24시간 이내
+        }
       }
 
       // 콘텐츠 풍부함 가산
+      let richContentBonus = 0;
       const contentLength = submission.content?.length ?? 0;
-      if (contentLength >= 3000) rewardAmount += 5; // 전문
-      else if (contentLength >= 1000) rewardAmount += 3; // 충분
-      else if (contentLength >= 300) rewardAmount += 1; // 최소
+      if (contentLength >= 3000) richContentBonus = 30; // 전문
+      else if (contentLength >= 1000) richContentBonus = 20; // 충분
+      else if (contentLength >= 300) richContentBonus = 10; // 최소
+      else if (contentLength >= 100) richContentBonus = 5;
+
+      const rewardAmount = baseReward + speedBonus + richContentBonus;
 
       // 보상 기록 생성
       await db.insert(rewards).values({
@@ -102,7 +112,14 @@ export async function POST(request: NextRequest) {
         type: "adoption",
         service,
         amount: rewardAmount,
-        reason: `채택 (속도+콘텐츠 가산 포함)`,
+        reason: `채택 (기본: ${baseReward}, 속도 가산: ${speedBonus}, 콘텐츠 가산: ${richContentBonus})`,
+        detail: {
+          base: baseReward,
+          speedBonus,
+          richContentBonus,
+          speedDiffMinutes: speedDiffMinutes !== undefined ? Math.round(speedDiffMinutes * 10) / 10 : undefined,
+          contentLength,
+        },
       });
 
       return NextResponse.json({

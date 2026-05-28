@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { rewards, submissions } from "@/db/schema";
+import { rewards, submissions, adoptions } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { authenticate } from "@/lib/auth";
 
@@ -35,6 +35,7 @@ export async function GET(
         service: rewards.service,
         amount: rewards.amount,
         reason: rewards.reason,
+        detail: rewards.detail,
         createdAt: rewards.createdAt,
       })
       .from(rewards)
@@ -42,7 +43,7 @@ export async function GET(
       .orderBy(desc(rewards.createdAt))
       .limit(limit);
 
-    // 보상에 소스 정보 추가
+    // 보상에 소스 정보 및 채택 정보 추가 (Trace Linkage)
     const enriched = await Promise.all(
       rewardList.map(async (reward) => {
         const [sub] = await db
@@ -55,11 +56,31 @@ export async function GET(
           .where(eq(submissions.id, reward.submissionId))
           .limit(1);
 
+        // Fetch linked adoption info to complete the trace (submission -> adoption -> reward)
+        const [adop] = await db
+          .select({
+            id: adoptions.id,
+            pageId: adoptions.pageId,
+            pageUrl: adoptions.pageUrl,
+            adoptedAt: adoptions.adoptedAt,
+          })
+          .from(adoptions)
+          .where(eq(adoptions.submissionId, reward.submissionId))
+          .limit(1);
+
         return {
           ...reward,
           sourceUrl: sub?.sourceUrl ?? null,
           sourceSite: sub?.sourceSite ?? null,
           title: sub?.title ?? null,
+          adoption: adop
+            ? {
+                adoptionId: adop.id,
+                pageId: adop.pageId,
+                pageUrl: adop.pageUrl,
+                adoptedAt: adop.adoptedAt,
+              }
+            : null,
         };
       })
     );
